@@ -11,6 +11,8 @@ class ConversationType(str, Enum):
     USER_AGENT = "user_agent"
     AGENT_AGENT = "agent_agent"
     ROUND_TABLE = "round_table"
+    TOWER = "tower"
+    BREAKFAST = "breakfast"
 
 
 class Message(BaseModel):

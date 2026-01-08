@@ -24,7 +24,7 @@ Phase 2 transforms the Phase 1 foundation into a fully functional game with pers
 1. **Embeddings**: Use `qwen/qwen3-embedding-8b` via OpenRouter with 512 dimensions
 2. **Database**: Keep JSON for STM/logs, add `sqlite-vec` for episodic memory (no migrations needed)
 3. **Sleep Consolidation**: Prompt agents to summarize STM through their personality lens, store with embeddings in SQLite, then clear STM
-4. **Context Leakage**: Add location/participant filtering to prompts so agents know who they're talking to and who's in the room
+4. **Context Awareness**: Add location and participant context to prompts so agents know where they are and who they're talking to. Agents have full access to all their accumulated memories and use this context to roleplay appropriately.
 5. **Semantic Memory**: Run "Reflect-Evolve" every 2 days to update core beliefs, stored in agent JSON
 6. **Tower Phase**: Traitors-only conversations about deception strategies and murder decisions
 7. **Voting System**: Private ballots via 1-on-1 prompts, then single round-robin reveal before banishment
@@ -179,13 +179,13 @@ graph TB
   - Instructions to synthesize and evolve beliefs
   - Output format for updated semantic memory
 
-### 5. New Conversation Types
+### 5. New Conversation Types - DONE
 
-#### 5.1 Extend ConversationType Enum
+#### 5.1 Extend ConversationType Enum - DONE
 - **File**: `src/models/conversation.py`
 - **Add**: `TOWER = "tower"`, `BREAKFAST = "breakfast"`
 
-#### 5.2 Implement Tower Conversation
+#### 5.2 Implement Tower Conversation - DONE
 - **File**: `src/conversation/orchestrator.py` (extend)
 - **Method**: `run_tower_conversation(agents: List[Agent], conversation: Conversation, ...)`
 - **Features**:
@@ -194,7 +194,7 @@ graph TB
   - Memory impact: Only traitors' STM updated
   - Output: Murder target selection
 
-#### 5.3 Implement Breakfast Conversation
+#### 5.3 Implement Breakfast Conversation - DONE
 - **File**: `src/conversation/orchestrator.py` (extend)
 - **Method**: `run_breakfast_conversation(agents: List[Agent], victim: str, ...)`
 - **Features**:
@@ -232,7 +232,7 @@ graph TB
   - Instructions: "Who do you vote to banish? Provide your reasoning."
   - Output format: target_id + reasoning
 
-### 7. Context Awareness & Filtering
+### 7. Context Awareness
 
 #### 7.1 Add Location Context to Prompts
 - **File**: `src/llm/prompts.py` (extend)
@@ -242,13 +242,18 @@ graph TB
   - `participants`: List[str] (who's actually in the room)
   - Context-aware instructions based on location
 
-#### 7.2 Implement Participant Filtering
+#### 7.2 Implement Context-Aware Memory Retrieval
 - **File**: `src/agents/memory_manager.py` (extend)
-- **Method**: `filter_memories_by_context(stm: List[Dict], conversation_type: str, participants: List[str])`
+- **Method**: `retrieve_contextual_memories(agent_id: str, query: str, location: str, participants: List[str], day: int)`
+- **Philosophy**: Agents have access to ALL their accumulated memories (STM, episodic, semantic) - observations, past conversations, thoughts, and strategic insights. The system provides context awareness (who they are, where they are, who they're talking to) and trusts the LLM to roleplay appropriately with this full information set.
 - **Logic**:
-  - Tower conversations: Only show memories from other traitors
-  - Breakfast: Show all memories, but mark murder victim
-  - Private: Only show memories involving current participants
+  - Retrieve relevant memories from all tiers (STM, episodic, semantic) based on the current query/context
+  - Include location context in the prompt (Tower, Breakfast, Private, etc.)
+  - Include participant context (who is currently in the room)
+  - Trust the agent to reference appropriate memories based on their role and situation
+  - For Tower: Provide context that this is a traitors-only space, but agent can still reference all their accumulated knowledge about all players
+  - For Breakfast: Highlight the murder victim in the context, but agent retains full memory access
+  - For Private: Clarify who is in the conversation, but agent can reference observations about all players
 
 #### 7.3 Filter Dead Agents
 - **File**: `src/conversation/orchestrator.py` (extend)
@@ -266,7 +271,30 @@ graph TB
   - "Breakfast" button → opens Breakfast conversation UI
   - "Vote" button → starts voting process
 
-#### 8.2 Create Memory Inspection UI
+#### 8.2 Implement Hybrid Streaming for Conversations
+- **Files**: `src/api/routes.py`, `templates/conversation.html`, `static/css/conversation.css`
+- **Purpose**: Make conversations feel more responsive by rendering each response as it completes, rather than waiting for all LLM calls to finish
+- **Approach**: Use HTMX for real-time updates (simpler than custom SSE/WebSocket, leverages existing tech stack)
+- **Backend Changes**:
+  - Modify conversation orchestration to return partial results via HTMX-compatible endpoints
+  - Create endpoint to fetch next message in sequence: `GET /api/conversations/{conversation_id}/next-message`
+  - Store conversation state in session/database to track progress
+  - Return HTML fragments for new messages and thinking states
+- **Frontend Changes**:
+  - Add "thinking" skeleton UI component for agents awaiting response
+  - Use HTMX `hx-get` with `hx-trigger="load"` to auto-fetch next message after current completes
+  - Use HTMX `hx-swap="beforeend"` to append messages to conversation view
+  - Show progress indicator (e.g., "Round 2 of 3 - Agent 3 thinking...")
+  - Use HTMX `hx-indicator` for loading states
+- **Benefits**:
+  - Simpler implementation using existing HTMX infrastructure
+  - No custom WebSocket/SSE code needed
+  - More engaging user experience
+  - Clear visibility into conversation progress
+  - Reduced perceived latency
+  - Better sense of game flow and pacing
+
+#### 8.3 Create Memory Inspection UI
 - **File**: `templates/partials/memory_inspector.html` (new)
 - **Features**:
   - Tabs: STM | Episodic | Semantic
@@ -274,12 +302,14 @@ graph TB
   - Episodic: Searchable memory timeline with filters
   - Semantic: Beliefs graph, personality drift chart, strategic insights
 
-#### 8.3 Update Conversation UI
+#### 8.4 Update Conversation UI
 - **File**: `templates/conversation.html`
 - **Add**:
   - Location indicator (Tower/Breakfast/etc.)
   - Participant list with status badges
   - Memory context panel showing relevant memories
+  - Thinking skeleton for agents awaiting response
+  - Progress indicator for multi-round conversations
 
 ### 9. API Endpoints
 
@@ -292,13 +322,13 @@ graph TB
 #### 9.2 Tower Phase
 - **Endpoint**: `POST /api/sessions/{session_id}/tower`
 - **Action**: Start Tower conversation with traitors
-- **Response**: Conversation ID + redirect
+- **Response**: Conversation ID + redirect to conversation page
 
 #### 9.3 Breakfast Phase
 - **Endpoint**: `POST /api/sessions/{session_id}/breakfast`
 - **Action**: Start Breakfast conversation with murder reveal
 - **Request**: `victim_id` (from Tower phase)
-- **Response**: Conversation ID + redirect
+- **Response**: Conversation ID + redirect to conversation page
 
 #### 9.4 Voting Phase
 - **Endpoint**: `POST /api/sessions/{session_id}/vote`
@@ -310,6 +340,22 @@ graph TB
 - **Response**: Episodic memories with filters
 - **Endpoint**: `GET /api/agents/{agent_id}/semantic-memory`
 - **Response**: Semantic memory (beliefs, drift, insights)
+
+#### 9.6 Conversation Streaming (HTMX)
+- **Endpoint**: `GET /api/conversations/{conversation_id}/next-message`
+- **Action**: Fetch next message in conversation sequence
+- **Response**: HTML fragment for new message or thinking state
+- **Query Params**:
+  - `last_message_id`: ID of last received message (for tracking progress)
+- **HTMX Integration**:
+  - Frontend uses `hx-get="/api/conversations/{id}/next-message?last_message_id={last}"`
+  - `hx-trigger="load"` to auto-fetch after current message completes
+  - `hx-swap="beforeend"` to append to conversation container
+  - `hx-indicator="#loading"` to show loading state
+- **State Management**:
+  - Store conversation progress in database (current round, current agent)
+  - Return "complete" status when all messages delivered
+  - Return "thinking" HTML fragment when agent is generating response
 
 ### 10. Session State Management
 
@@ -336,18 +382,23 @@ graph TB
 - SemanticMemoryManager: Test belief updates, drift tracking
 - SleepConsolidationManager: Test consolidation pipeline
 - VotingSystem: Test ballot collection, tallying, banishment
+- HTMX streaming endpoints: Test HTML fragment generation and state management
+- Thinking skeleton UI: Test loading states and transitions
 
 ### Integration Tests
 - Full day cycle: Setup → Breakout → Tower → Breakfast → Vote → Sleep
 - Memory consolidation: STM → EM → SM flow
-- Context awareness: Verify agents know location and participants
+- Context awareness: Verify agents know location and participants, and can access their full memory while roleplaying appropriately
 - Dead agent filtering: Ensure dead agents don't participate
+- Streaming conversations: Verify messages arrive in real-time as LLM calls complete
+- Progress indicators: Verify round/agent status updates correctly
 
 ### End-to-End Tests
 - Multi-day simulation: Run 3 days with all phases
 - Traitor coordination: Verify traitors can coordinate in Tower
 - Faithful detection: Verify faithful agents can detect traitors
 - Memory evolution: Verify semantic memory updates every 2 days
+- Streaming UX: Verify responsive UI with thinking skeletons and progress indicators
 
 ## Implementation Order
 
@@ -384,20 +435,22 @@ graph TB
 24. Add voting API endpoint + test endpoint
 25. Add Vote button to UI
 26. Add location context to prompts + test prompt construction
-27. Implement participant filtering + test filtering logic
+27. Implement context-aware memory retrieval + test retrieval logic
 28. Filter dead agents from conversations + test dead agent exclusion
 29. Test voting system end-to-end
 30. Test context awareness in all conversation types
 
 ### Week 5: Memory Inspection & Polish
-31. Create memory inspection UI + test UI components
-32. Add episodic/semantic memory API endpoints + test endpoints
-33. Update session state management + test state transitions
-34. Add murder selection in Tower + test murder logic
-35. Update agent status after murder/banishment + test status updates
-36. Test full day cycle end-to-end
-37. Test multi-day simulation (3+ days)
-38. Documentation and cleanup
+31. Implement HTMX-based streaming for conversations + test HTMX endpoints
+32. Add thinking skeleton UI component + test UI states
+33. Create memory inspection UI + test UI components
+34. Add episodic/semantic memory API endpoints + test endpoints
+35. Update session state management + test state transitions
+36. Add murder selection in Tower + test murder logic
+37. Update agent status after murder/banishment + test status updates
+38. Test full day cycle end-to-end
+39. Test multi-day simulation (3+ days)
+40. Documentation and cleanup
 
 ## Success Criteria
 
@@ -410,6 +463,9 @@ graph TB
 - ✅ Dead agents never participate in conversations
 - ✅ Agents know their location and who's in the room
 - ✅ Memory inspection UI shows all three memory tiers
+- ✅ Hybrid streaming renders responses in real-time as LLM calls complete
+- ✅ Thinking skeleton UI shows which agents are awaiting responses
+- ✅ Progress indicator displays conversation round and agent status
 - ✅ Full day cycle works end-to-end
 
 ## Open Questions
@@ -461,7 +517,7 @@ graph TB
 - **Fallback**: Manual review and adjustment of consolidated memories
 
 ### Risk 4: Agent Hallucination
-- **Mitigation**: Strict participant filtering, explicit location context
+- **Mitigation**: Clear location and participant context in prompts, trust LLM to roleplay appropriately with full memory access
 - **Fallback**: Add validation rules to catch obvious hallucinations
 
 ## Next Steps

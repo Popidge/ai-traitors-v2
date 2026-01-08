@@ -167,3 +167,47 @@ class MemoryManager:
             formatted += f"- {speaker}: {content}\n"
 
         return formatted
+
+    def filter_memories_by_context(
+        self,
+        stm: List[Dict[str, Any]],
+        conversation_type: str,
+        participants: List[str]
+    ) -> List[Dict[str, Any]]:
+        """Filter memories based on conversation context.
+
+        Args:
+            stm: Short-term memory list
+            conversation_type: Type of conversation (e.g., "tower", "breakfast", "private", "round_table")
+            participants: List of participant IDs in current conversation
+
+        Returns:
+            Filtered memories
+        """
+        if not stm:
+            return []
+
+        # Filter based on conversation type
+        if conversation_type == "tower":
+            # Tower: Only show memories from traitors (participants)
+            filtered = [
+                msg for msg in stm
+                if msg.get("speaker") in participants
+            ]
+        elif conversation_type == "breakfast":
+            # Breakfast: Show all memories, but mark victim messages
+            filtered = stm.copy()  # Show all memories
+        elif conversation_type == "private":
+            # Private: Only show memories involving current participants
+            filtered = [
+                msg for msg in stm
+                if msg.get("speaker") in participants
+            ]
+        elif conversation_type == "round_table":
+            # Round Table: Show all memories
+            filtered = stm.copy()
+        else:
+            # Default: Show all memories
+            filtered = stm.copy()
+
+        return filtered

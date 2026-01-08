@@ -1,22 +1,37 @@
 """Prompt templates and generation."""
 
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 from src.models.agent import Persona
 from src.models.memory import SemanticMemory, EpisodicMemory
 
 
-def build_agent_prompt(persona: Persona, memories: str, game_state: Dict[str, Any]) -> str:
+def build_agent_prompt(
+    persona: Persona,
+    memories: str,
+    game_state: Dict[str, Any],
+    location: Optional[str] = None,
+    participants: Optional[List[str]] = None,
+    participant_names: Optional[Dict[str, str]] = None
+) -> str:
     """Build system prompt for an agent.
 
     Args:
         persona: Agent's persona
         memories: Formatted memories string
         game_state: Current game state
+        location: Current location (e.g., "Tower", "Breakfast", "Private Conversation")
+        participants: List of participant IDs in the current conversation
+        participant_names: Optional mapping of agent IDs to names for clarity
 
     Returns:
         Complete system prompt
     """
     prompt = f"""You are {persona.name}, a {persona.demographics.age}-year-old {persona.demographics.occupation}. {persona.demographics.background}
+
+YOUR IDENTITY:
+- Your name: {persona.name}
+- Your agent ID: {persona.agent_id}
+- Your role: {persona.role.value}
 
 Your personality traits:
 - Openness: {persona.personality_traits.openness:.1f}
@@ -32,14 +47,58 @@ Speech patterns: {', '.join(persona.communication_style.speech_patterns) if pers
 CURRENT GAME STATE:
 Day: {game_state.get('day', 1)}
 Phase: {game_state.get('phase', 'setup')}
-Role: {persona.role.value}
 Alive players: {', '.join(game_state.get('alive_players', []))}
+"""
 
+    # Add location context if provided
+    if location:
+        prompt += f"\nLOCATION: {location}\n"
+        
+        # Add location-specific instructions
+        if location == "Tower":
+            prompt += """You are in the Tower with your fellow traitors. Only traitors are present in this room.
+Discuss your deception strategies and decide who to murder tonight. The faithful agents cannot hear this conversation.
+"""
+        elif location == "Breakfast":
+            victim = game_state.get('murdered_this_night', 'someone')
+            prompt += f"""You are at breakfast. {victim} was found murdered last night.
+React to this news with the other agents. Everyone is shocked and suspicious.
+"""
+        elif location == "Private Conversation":
+            if participants:
+                others = [p for p in participants if p != persona.agent_id]
+                if others:
+                    prompt += f"""You are in a private conversation with {', '.join(others)}.
+Only you and the other participant(s) can hear this conversation. No one else knows what is said here.
+"""
+        elif location == "Round Table":
+            prompt += """You are at the Round Table with all the other agents.
+Everyone can hear what you say. Be careful with your accusations and statements.
+"""
+    
+    # Add participant list if provided
+    if participants:
+        # Use names if available, otherwise use IDs
+        if participant_names:
+            participant_list = []
+            for p_id in participants:
+                name = participant_names.get(p_id, p_id)
+                if p_id == persona.agent_id:
+                    participant_list.append(f"{name} (YOU)")
+                else:
+                    participant_list.append(name)
+            prompt += f"\nPARTICIPANTS IN THIS CONVERSATION: {', '.join(participant_list)}\n"
+        else:
+            prompt += f"\nPARTICIPANTS IN THIS CONVERSATION: {', '.join(participants)}\n"
+
+    prompt += f"""
 YOUR MEMORIES:
 {memories}
 
 INSTRUCTIONS:
 - Stay in character at all times
+- Remember who YOU are: {persona.name} (ID: {persona.agent_id})
+- NEVER accuse yourself or speak about yourself in third person
 - If you're a traitor, protect your secret but subtly manipulate others
 - If you're faithful, detect deception but avoid paranoia
 - Respond to the last message, considering your memories and personality
@@ -358,6 +417,109 @@ OUTPUT FORMAT (JSON):
     "new strategic insight 1",
     "new strategic insight 2"
   ]
+}}
+
+Return ONLY valid JSON, no other text."""
+    return prompt
+
+
+def build_tower_prompt(
+    persona: Persona,
+    memories: str,
+    game_state: Dict[str, Any],
+    participants: List[str],
+    participant_names: Optional[Dict[str, str]] = None
+) -> str:
+    """Build prompt for Tower conversation (traitors only).
+
+    Args:
+        persona: Agent's persona
+        memories: Formatted memories string
+        game_state: Current game state
+        participants: List of traitor IDs in the Tower
+        participant_names: Optional mapping of agent IDs to names
+
+    Returns:
+        System prompt for Tower conversation
+    """
+    return build_agent_prompt(
+        persona=persona,
+        memories=memories,
+        game_state=game_state,
+        location="Tower",
+        participants=participants,
+        participant_names=participant_names
+    )
+
+
+def build_breakfast_prompt(
+    persona: Persona,
+    memories: str,
+    game_state: Dict[str, Any],
+    participants: List[str],
+    participant_names: Optional[Dict[str, str]] = None
+) -> str:
+    """Build prompt for Breakfast conversation (murder reveal).
+
+    Args:
+        persona: Agent's persona
+        memories: Formatted memories string
+        game_state: Current game state (must include 'murdered_this_night')
+        participants: List of alive agent IDs at breakfast
+        participant_names: Optional mapping of agent IDs to names
+
+    Returns:
+        System prompt for Breakfast conversation
+    """
+    return build_agent_prompt(
+        persona=persona,
+        memories=memories,
+        game_state=game_state,
+        location="Breakfast",
+        participants=participants,
+        participant_names=participant_names
+    )
+
+
+def build_murder_decision_prompt(traitors: List[Persona], conversation_history: List[Dict[str, str]]) -> str:
+    """Build prompt for deciding murder target after Tower conversation.
+
+    Args:
+        traitors: List of traitor personas
+        conversation_history: Tower conversation messages
+
+    Returns:
+        System prompt for murder decision
+    """
+    traitor_names = [t.name for t in traitors]
+    alive_players = traitor_names  # Simplified - in practice would include faithful agents
+    
+    # Format conversation history
+    conv_summary = ""
+    for msg in conversation_history:
+        conv_summary += f"{msg.get('speaker', 'Unknown')}: {msg.get('content', '')}\n"
+    
+    prompt = f"""You are the traitors' collective decision-maker.
+
+TRAITORS IN THE TOWER: {', '.join(traitor_names)}
+
+ALIVE PLAYERS (potential targets): {', '.join(alive_players)}
+
+TOWER CONVERSATION:
+{conv_summary}
+
+TASK: Based on your Tower conversation, decide who to murder tonight.
+
+CONSIDER:
+- Who is the biggest threat to your deception?
+- Who is suspicious of you?
+- Who would cause the most chaos if eliminated?
+- Who would be easiest to frame?
+
+OUTPUT FORMAT (JSON):
+{{
+  "target_name": "Name of the agent to murder",
+  "reasoning": "Brief explanation of why this target was chosen"
 }}
 
 Return ONLY valid JSON, no other text."""
