@@ -1,0 +1,19 @@
+{% for message in results %}
+<div class="bg-gray-700 rounded p-4">
+    <div class="flex items-center justify-between mb-2">
+        <span class="font-semibold text-white">
+            {% if message.speaker == 'user' %}
+            User
+            {% else %}
+            {% for agent in agents %}
+                {% if agent.persona.agent_id == message.speaker %}
+                {{ agent.persona.name }}
+                {% endif %}
+            {% endfor %}
+            {% endif %}
+        </span>
+        <span class="text-xs text-gray-400">{{ message.timestamp[:19] }}</span>
+    </div>
+    <p class="text-gray-200">{{ message.content }}</p>
+</div>
+{% endfor %}

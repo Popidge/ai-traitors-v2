@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-6">
+    <a href="/" class="text-gray-400 hover:text-white transition-colors">← Back to Dashboard</a>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Left Column: Session Info & Agents -->
+    <div class="lg:col-span-1 space-y-6">
+        <!-- Session Info -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h2 class="text-xl font-bold mb-4">Session: {{ session.session_id }}</h2>
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Day:</span>
+                    <span class="font-semibold">{{ session.game_state.day }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Phase:</span>
+                    <span class="font-semibold capitalize">{{ session.game_state.phase }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Players:</span>
+                    <span class="font-semibold">{{ session.config.num_players }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Traitors:</span>
+                    <span class="font-semibold">{{ session.config.traitor_count }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Agents List -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold mb-4">Agents (<span id="agents-count">{{ agents|length }}</span>)</h3>
+            <div class="space-y-3" id="agents-list">
+                {% for agent in agents %}
+                <div class="bg-gray-700 rounded p-3 hover:bg-gray-600 transition-colors">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h4 class="font-semibold">{{ agent.persona.name }}</h4>
+                            <p class="text-sm text-gray-400">{{ agent.persona.demographics.occupation }}</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            {% if agent.persona.role.value == 'traitor' %}
+                            <span class="bg-red-600 text-xs px-2 py-1 rounded">T</span>
+                            {% elif agent.persona.role.value == 'faithful' %}
+                            <span class="bg-blue-600 text-xs px-2 py-1 rounded">F</span>
+                            {% else %}
+                            <span class="bg-gray-600 text-xs px-2 py-1 rounded">?</span>
+                            {% endif %}
+                            {% if agent.is_alive %}
+                            <span class="bg-green-600 text-xs px-2 py-1 rounded">Alive</span>
+                            {% else %}
+                            <span class="bg-gray-600 text-xs px-2 py-1 rounded">Dead</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <button
+                        hx-get="/api/agents/{{ agent.persona.agent_id }}/memory"
+                        hx-target="#agent-memory-{{ agent.persona.agent_id }}"
+                        hx-swap="outerHTML"
+                        class="mt-2 w-full text-xs bg-gray-600 hover:bg-gray-500 text-white py-1 px-2 rounded transition-colors"
+                    >
+                        View Memory
+                    </button>
+                    <div id="agent-memory-{{ agent.persona.agent_id }}"></div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- Add Agent Form -->
+            <div class="mt-4 pt-4 border-t border-gray-600">
+                <h4 class="text-sm font-semibold mb-3">Add Agent</h4>
+                <form
+                    hx-post="/api/sessions/{{ session.session_id }}/agents"
+                    hx-target="#agents-list"
+                    hx-swap="beforeend"
+                    hx-on::after-request="htmx.trigger('#participants-select', 'agentAdded')"
+                    class="space-y-3"
+                >
+                    <input
+                        type="text"
+                        name="name"
+                        placeholder="Name"
+                        required
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                    <input
+                        type="number"
+                        name="age"
+                        placeholder="Age"
+                        required
+                        min="18"
+                        max="100"
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                    <input
+                        type="text"
+                        name="occupation"
+                        placeholder="Occupation"
+                        required
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                    <button
+                        type="submit"
+                        class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded text-sm transition-colors"
+                    >
+                        Add Agent
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Assign Roles -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold mb-4">Game Controls</h3>
+            <div class="space-y-3">
+                <input type="hidden" name="traitor_count" value="{{ session.config.traitor_count }}">
+                <button
+                    hx-post="/api/sessions/{{ session.session_id }}/assign-roles"
+                    hx-include='[name="traitor_count"]'
+                    hx-target="#agents-list"
+                    hx-swap="outerHTML"
+                    hx-on::after-request="document.getElementById('game-controls-result').textContent = 'Roles assigned successfully!'"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded transition-colors"
+                >
+                    Assign Roles
+                </button>
+                <div id="game-controls-result" class="text-sm text-gray-400"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Conversations -->
+    <div class="lg:col-span-2 space-y-6">
+        <!-- Start Conversation -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold mb-4">Start Conversation</h3>
+            <form
+                hx-post="/api/sessions/{{ session.session_id }}/conversations"
+                hx-target="#conversation-result"
+                hx-swap="none"
+                hx-on::after-request="if(event.detail.successful) { window.location.href = event.detail.xhr.getResponseHeader('X-Redirect'); }"
+                class="space-y-4"
+            >
+                <div>
+                    <label class="block text-sm font-medium mb-2">Conversation Type</label>
+                    <select
+                        name="conversation_type"
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    >
+                        <option value="agent_agent">Agent-Agent</option>
+                        <option value="round_table">Round Table</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-2">Participants</label>
+                    <select
+                        id="participants-select"
+                        name="participants"
+                        multiple
+                        hx-get="/api/sessions/{{ session.session_id }}/agents"
+                        hx-trigger="agentAdded"
+                        hx-target="this"
+                        hx-swap="outerHTML"
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    >
+                        {% for agent in agents %}
+                        <option value="{{ agent.persona.agent_id }}">{{ agent.persona.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <p class="text-xs text-gray-500 mt-1">Hold Ctrl/Cmd to select multiple</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-2">Initial Message (Optional)</label>
+                    <textarea
+                        name="initial_message"
+                        rows="3"
+                        placeholder="Enter an initial message to start the conversation..."
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    ></textarea>
+                </div>
+                <button
+                    type="submit"
+                    class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded transition-colors"
+                >
+                    Start Conversation
+                </button>
+            </form>
+            <div id="conversation-result" class="mt-4"></div>
+        </div>
+
+        <!-- Active Conversations -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold mb-4">Active Conversations</h3>
+            <div id="conversations-list" class="space-y-3">
+                {% set conv_ids = session.get('conversations', []) %}
+                {% if conv_ids %}
+                    {% for conv_id in conv_ids %}
+                    <div class="bg-gray-700 rounded p-4 hover:bg-gray-600 transition-colors">
+                        <a href="/conversations/{{ conv_id }}?session_id={{ session.session_id }}" class="block">
+                            <div class="flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-semibold">{{ conv_id }}</h4>
+                                    <p class="text-sm text-gray-400">View conversation</p>
+                                </div>
+                                <span class="text-gray-400">→</span>
+                            </div>
+                        </a>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <p class="text-gray-500">No conversations yet. Start one above!</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

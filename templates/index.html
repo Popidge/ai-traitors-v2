@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-8">
+    <h2 class="text-3xl font-bold mb-4">Welcome to AI Traitors</h2>
+    <p class="text-gray-400 mb-6">Multi-agent AI experiment in memory and social deduction</p>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <!-- Create New Session -->
+    <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+        <h3 class="text-xl font-semibold mb-4">Create New Session</h3>
+        <form
+            hx-post="/api/sessions"
+            hx-target="#session-result"
+            hx-swap="none"
+            class="space-y-4"
+            hx-on::after-request="if(event.detail.successful) window.location.href = event.detail.xhr.getResponseHeader('X-Redirect')"
+        >
+            <div>
+                <label class="block text-sm font-medium mb-2">Number of Players</label>
+                <input
+                    type="number"
+                    name="num_players"
+                    value="8"
+                    min="4"
+                    max="12"
+                    class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-2">Number of Traitors</label>
+                <input
+                    type="number"
+                    name="traitor_count"
+                    value="2"
+                    min="1"
+                    max="4"
+                    class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                />
+            </div>
+            <div>
+                <label class="block text-sm font-medium mb-2">Model Budget</label>
+                <select
+                    name="model_budget"
+                    class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                >
+                    <option value="cheap">Cheap (Fast)</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="quality">Quality (Slow)</option>
+                </select>
+            </div>
+            <button
+                type="submit"
+                class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded transition-colors"
+            >
+                Create Session
+            </button>
+        </form>
+        <div id="session-result" class="mt-4"></div>
+    </div>
+
+    <!-- Recent Sessions -->
+    <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+        <h3 class="text-xl font-semibold mb-4">Recent Sessions</h3>
+        <div
+            id="sessions-list"
+            hx-get="/api/sessions"
+            hx-trigger="load"
+            hx-swap="innerHTML"
+            class="space-y-3"
+        >
+            <p class="text-gray-500">Loading sessions...</p>
+        </div>
+    </div>
+</div>
+
+<!-- Session List Template (for HTMX) -->
+<template id="session-item-template">
+    <div class="bg-gray-700 rounded p-4 hover:bg-gray-600 transition-colors">
+        <a href="/sessions/{session_id}" class="block">
+            <div class="flex justify-between items-start">
+                <div>
+                    <h4 class="font-semibold text-white">{session_id}</h4>
+                    <p class="text-sm text-gray-400">Day {day} • {phase}</p>
+                </div>
+                <span class="bg-gray-600 text-xs px-2 py-1 rounded">{agent_count} agents</span>
+            </div>
+        </a>
+    </div>
+</template>
+{% endblock %}

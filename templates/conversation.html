@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="mb-6">
+    {% if session_id %}
+    <a href="/sessions/{{ session_id }}" class="text-gray-400 hover:text-white transition-colors">← Back to Session</a>
+    {% else %}
+    <a href="/" class="text-gray-400 hover:text-white transition-colors">← Back to Dashboard</a>
+    {% endif %}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Left Column: Conversation Controls -->
+    <div class="lg:col-span-1 space-y-6">
+        <!-- Conversation Info -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h2 class="text-xl font-bold mb-4">Conversation</h2>
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-gray-400">ID:</span>
+                    <span class="font-mono text-xs">{{ conversation.conversation_id[:20] }}...</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Type:</span>
+                    <span class="font-semibold capitalize">{{ conversation.conversation_type }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Messages:</span>
+                    <span class="font-semibold">{{ conversation.messages|length }}</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-gray-400">Status:</span>
+                    <span class="font-semibold capitalize">{{ conversation.status }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Participants -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold mb-4">Participants</h3>
+            <div class="space-y-2">
+                {% for agent in agents %}
+                <div class="bg-gray-700 rounded p-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h4 class="font-semibold">{{ agent.persona.name }}</h4>
+                            <p class="text-sm text-gray-400">{{ agent.persona.demographics.occupation }}</p>
+                        </div>
+                        <span class="bg-gray-600 text-xs px-2 py-1 rounded">
+                            {{ agent.persona.role.value }}
+                        </span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Run Conversation -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold mb-4">Run Conversation</h3>
+            <form
+                hx-post="/api/conversations/{{ conversation.conversation_id }}/run"
+                hx-target="#conversation-messages"
+                hx-swap="beforeend"
+                class="space-y-4"
+            >
+                {% if session_id %}
+                <input
+                    type="hidden"
+                    name="session_id"
+                    value="{{ session_id }}"
+                />
+                {% endif %}
+                <div>
+                    <label class="block text-sm font-medium mb-2">Rounds</label>
+                    <input
+                        type="number"
+                        name="rounds"
+                        value="1"
+                        min="1"
+                        max="5"
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-2">Max Tokens</label>
+                    <input
+                        type="number"
+                        name="max_tokens"
+                        value="512"
+                        min="100"
+                        max="2000"
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-2">Temperature</label>
+                    <input
+                        type="number"
+                        name="temperature"
+                        value="0.7"
+                        min="0.0"
+                        max="1.0"
+                        step="0.1"
+                        class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-500"
+                    />
+                </div>
+                <button
+                    type="submit"
+                    hx-indicator="#run-indicator"
+                    class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded transition-colors"
+                >
+                    Run Round
+                </button>
+                <div id="run-indicator" class="hidden text-center text-gray-400">
+                    <p>Generating responses...</p>
+                </div>
+            </form>
+        </div>
+
+        <!-- Memory Inspector -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold mb-4">Memory Inspector</h3>
+            <div class="space-y-2">
+                {% for agent in agents %}
+                <button
+                    hx-get="/api/agents/{{ agent.persona.agent_id }}/memory"
+                    hx-target="#memory-content-{{ agent.persona.agent_id }}"
+                    hx-swap="innerHTML"
+                    class="w-full text-left bg-gray-700 hover:bg-gray-600 rounded p-2 text-sm transition-colors"
+                >
+                    {{ agent.persona.name }}'s Memory ({{ agent.stm|length }} msgs)
+                </button>
+                <div id="memory-content-{{ agent.persona.agent_id }}" class="hidden bg-gray-900 rounded p-3 text-xs max-h-40 overflow-y-auto">
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Conversation Messages -->
+    <div class="lg:col-span-2">
+        <div class="bg-gray-800 rounded-lg border border-gray-700">
+            <div class="p-4 border-b border-gray-700">
+                <h3 class="text-lg font-semibold">Conversation Log</h3>
+            </div>
+            <div id="conversation-messages" class="p-4 space-y-4 max-h-[600px] overflow-y-auto">
+                {% if conversation.messages %}
+                    {% for message in conversation.messages %}
+                    <div class="bg-gray-700 rounded p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="font-semibold text-white">
+                                {% if message.speaker == 'user' %}
+                                User
+                                {% else %}
+                                {% for agent in agents %}
+                                    {% if agent.persona.agent_id == message.speaker %}
+                                    {{ agent.persona.name }}
+                                    {% endif %}
+                                {% endfor %}
+                                {% endif %}
+                            </span>
+                            <span class="text-xs text-gray-400">{{ message.timestamp[:19] }}</span>
+                        </div>
+                        <p class="text-gray-200">{{ message.content }}</p>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                <p class="text-gray-500 text-center py-8">No messages yet. Run a conversation to generate responses!</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
