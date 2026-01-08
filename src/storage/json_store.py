@@ -23,6 +23,7 @@ class JSONStore:
         (self.base_path / config.AGENTS_DIR).mkdir(parents=True, exist_ok=True)
         (self.base_path / config.CONVERSATIONS_DIR).mkdir(parents=True, exist_ok=True)
         (self.base_path / config.MEMORIES_DIR).mkdir(parents=True, exist_ok=True)
+        (self.base_path / config.SEMANTIC_MEMORY_DIR).mkdir(parents=True, exist_ok=True)
 
     def _get_path(self, subdir: str, filename: str) -> Path:
         """Get full path for a file in a subdirectory."""
@@ -138,3 +139,53 @@ class JSONStore:
             except (IndexError, ValueError):
                 continue
         return sorted(days)
+
+    def save_semantic_memory(self, agent_id: str, data: Dict[str, Any]) -> None:
+        """Save agent semantic memory to JSON.
+        
+        Args:
+            agent_id: ID of the agent
+            data: Semantic memory data dictionary
+        """
+        path = self._get_path(config.SEMANTIC_MEMORY_DIR, f"{agent_id}.json")
+        with open(path, 'w') as f:
+            json.dump(data, f, indent=2, default=str)
+
+    def load_semantic_memory(self, agent_id: str) -> Optional[Dict[str, Any]]:
+        """Load agent semantic memory from JSON.
+        
+        Args:
+            agent_id: ID of the agent
+            
+        Returns:
+            Semantic memory data dict or None if not found
+        """
+        path = self._get_path(config.SEMANTIC_MEMORY_DIR, f"{agent_id}.json")
+        if path.exists():
+            with open(path, 'r') as f:
+                return json.load(f)
+        return None
+
+    def delete_semantic_memory(self, agent_id: str) -> bool:
+        """Delete agent semantic memory file.
+        
+        Args:
+            agent_id: ID of the agent
+            
+        Returns:
+            True if deleted, False if not found
+        """
+        path = self._get_path(config.SEMANTIC_MEMORY_DIR, f"{agent_id}.json")
+        if path.exists():
+            path.unlink()
+            return True
+        return False
+
+    def list_semantic_memories(self) -> List[str]:
+        """List all agent IDs with semantic memory.
+        
+        Returns:
+            List of agent IDs
+        """
+        semantic_dir = self.base_path / config.SEMANTIC_MEMORY_DIR
+        return [f.stem for f in semantic_dir.glob("*.json")]

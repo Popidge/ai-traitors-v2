@@ -52,7 +52,7 @@ async def test_full_memory_lifecycle(episodic_manager, mock_embedding_client):
             summary="Day 1 conversation with agent_456",
             participants=[agent_id, "agent_456"],
             emotional_valence=0.5,
-            suspicion_delta=0.1
+            suspicion_delta={"agent_456": 0.1}
         ),
         EpisodicMemory(
             agent_id=agent_id,
@@ -61,7 +61,7 @@ async def test_full_memory_lifecycle(episodic_manager, mock_embedding_client):
             summary="Day 1 observation of agent_789",
             participants=[agent_id, "agent_789"],
             emotional_valence=-0.3,
-            suspicion_delta=0.2
+            suspicion_delta={"agent_789": 0.2}
         ),
         EpisodicMemory(
             agent_id=agent_id,
@@ -70,7 +70,7 @@ async def test_full_memory_lifecycle(episodic_manager, mock_embedding_client):
             summary="Day 2 conversation with agent_456",
             participants=[agent_id, "agent_456"],
             emotional_valence=0.2,
-            suspicion_delta=-0.1
+            suspicion_delta={"agent_456": -0.1}
         )
     ]
     

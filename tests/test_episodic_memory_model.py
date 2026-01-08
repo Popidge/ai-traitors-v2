@@ -14,7 +14,7 @@ def test_episodic_memory_creation():
         summary="Test conversation summary",
         participants=["agent_123", "agent_456"],
         emotional_valence=0.5,
-        suspicion_delta=0.1,
+        suspicion_delta={"agent_456": 0.1},
         embedding=[0.1] * 512
     )
     
@@ -24,7 +24,7 @@ def test_episodic_memory_creation():
     assert memory.summary == "Test conversation summary"
     assert memory.participants == ["agent_123", "agent_456"]
     assert memory.emotional_valence == 0.5
-    assert memory.suspicion_delta == 0.1
+    assert memory.suspicion_delta == {"agent_456": 0.1}
     assert len(memory.embedding) == 512
     assert isinstance(memory.memory_id, str)
     assert isinstance(memory.created_at, datetime)
@@ -276,7 +276,7 @@ def test_model_deserialization():
         "summary": "Test",
         "participants": ["agent_456"],
         "emotional_valence": 0.5,
-        "suspicion_delta": 0.1,
+        "suspicion_delta": {"agent_456": 0.1},
         "embedding": [0.1] * 512,
         "created_at": datetime.utcnow().isoformat()
     }

@@ -127,9 +127,9 @@ graph TB
   - `get_memories_by_type(agent_id: str, memory_type: str)`: Filter by type
   - `delete_agent_memories(agent_id: str)`: Cleanup on agent deletion
 
-### 3. Semantic Memory System
+### 3. Semantic Memory System - DONE
 
-#### 3.1 Create SemanticMemory Model
+#### 3.1 Create SemanticMemory Model - DONE
 - **File**: `src/models/memory.py` (extend)
 - **Fields**:
   - `agent_id`: str
@@ -141,7 +141,7 @@ graph TB
   - `strategic_insights`: List[str]
   - `last_updated`: int (day number)
 
-#### 3.2 Implement SemanticMemoryManager
+#### 3.2 Implement SemanticMemoryManager - DONE
 - **File**: `src/agents/semantic_memory_manager.py` (new)
 - **Storage**: JSON files per agent (`data/semantic_memory/{agent_id}.json`)
 - **Methods**:
@@ -152,9 +152,9 @@ graph TB
   - `add_strategic_insight(agent_id: str, insight: str)`: Add learned pattern
   - `get_belief_about(agent_id: str, target_id: str)`: Get trust level for specific agent
 
-### 4. Sleep Consolidation System
+### 4. Sleep Consolidation System - DONE
 
-#### 4.1 Create SleepConsolidationManager
+#### 4.1 Create SleepConsolidationManager - DONE
 - **File**: `src/agents/sleep_consolidation_manager.py` (new)
 - **Process**:
   1. Extract salient events from STM using LLM
@@ -169,7 +169,7 @@ graph TB
   - `summarize_event(event: Dict, persona: Persona) -> str`: Personality-aware summary
   - `reflect_evolve(agent: Agent, recent_episodes: List[EpisodicMemory]) -> SemanticMemory`: Update beliefs
 
-#### 4.2 Design "Reflect-Evolve" Prompt
+#### 4.2 Design "Reflect-Evolve" Prompt - DONE
 - **File**: `src/llm/prompts.py` (extend)
 - **Purpose**: Update core beliefs based on recent experiences
 - **Components**:

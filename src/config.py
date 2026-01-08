@@ -29,6 +29,7 @@ class Config:
     AGENTS_DIR: str = "agents"
     CONVERSATIONS_DIR: str = "conversations"
     MEMORIES_DIR: str = "memories"
+    SEMANTIC_MEMORY_DIR: str = "semantic_memory"
 
     # Templates
     TEMPLATES_DIR: str = "templates"

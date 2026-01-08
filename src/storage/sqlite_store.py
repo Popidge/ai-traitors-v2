@@ -48,7 +48,7 @@ class SQLiteStore:
                 summary TEXT NOT NULL,
                 participants TEXT NOT NULL,
                 emotional_valence REAL,
-                suspicion_delta REAL,
+                suspicion_delta TEXT,
                 embedding BLOB,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
@@ -93,7 +93,7 @@ class SQLiteStore:
         summary: str,
         participants: List[str],
         emotional_valence: Optional[float] = None,
-        suspicion_delta: Optional[float] = None,
+        suspicion_delta: Optional[Dict[str, float]] = None,
         embedding: Optional[List[float]] = None
     ) -> None:
         """Store an episodic memory with optional embedding.
@@ -106,7 +106,7 @@ class SQLiteStore:
             summary: LLM-generated summary of the event
             participants: List of agent IDs involved in this memory
             emotional_valence: Emotional tone (-1.0 to 1.0)
-            suspicion_delta: Change in suspicion levels
+            suspicion_delta: Change in suspicion levels (dict mapping agent_id to delta)
             embedding: Vector embedding for semantic search (512-dim)
         """
         cursor = self.conn.cursor()
@@ -118,9 +118,10 @@ class SQLiteStore:
             # Pack float list to bytes
             embedding_blob = struct.pack(f'{len(embedding)}f', *embedding)
         
-        # Convert participants list to JSON string
+        # Convert participants list and suspicion_delta to JSON strings
         import json
         participants_json = json.dumps(participants)
+        suspicion_delta_json = json.dumps(suspicion_delta) if suspicion_delta is not None else None
         
         cursor.execute("""
             INSERT INTO episodic_memories 
@@ -135,7 +136,7 @@ class SQLiteStore:
             summary,
             participants_json,
             emotional_valence,
-            suspicion_delta,
+            suspicion_delta_json,
             embedding_blob
         ))
         
@@ -220,7 +221,7 @@ class SQLiteStore:
                 "summary": row[4],
                 "participants": json.loads(row[5]),
                 "emotional_valence": row[6],
-                "suspicion_delta": row[7],
+                "suspicion_delta": json.loads(row[7]) if row[7] else None,
                 "created_at": row[8]
             })
         
@@ -265,7 +266,7 @@ class SQLiteStore:
                 "summary": row[4],
                 "participants": json.loads(row[5]),
                 "emotional_valence": row[6],
-                "suspicion_delta": row[7],
+                "suspicion_delta": json.loads(row[7]) if row[7] else None,
                 "created_at": row[8]
             })
         
@@ -310,7 +311,7 @@ class SQLiteStore:
                 "summary": row[4],
                 "participants": json.loads(row[5]),
                 "emotional_valence": row[6],
-                "suspicion_delta": row[7],
+                "suspicion_delta": json.loads(row[7]) if row[7] else None,
                 "created_at": row[8]
             })
         
