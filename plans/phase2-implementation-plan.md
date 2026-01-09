@@ -203,9 +203,9 @@ graph TB
   - Memory impact: All agents' STM updated
   - Sequential reactions (not round-robin)
 
-### 6. Voting System
+### 6. Voting System - DONE
 
-#### 6.1 Create Vote Model
+#### 6.1 Create Vote Model - DONE
 - **File**: `src/models/vote.py` (new)
 - **Fields**:
   - `vote_id`: str
@@ -215,7 +215,7 @@ graph TB
   - `reasoning`: str (LLM-generated explanation)
   - `timestamp`: datetime
 
-#### 6.2 Implement VotingSystem
+#### 6.2 Implement VotingSystem - DONE
 - **File**: `src/conversation/voting_system.py` (new)
 - **Methods**:
   - `collect_private_ballots(agents: List[Agent], day: int) -> List[Vote]`: 1-on-1 prompts to lock in votes
@@ -223,7 +223,7 @@ graph TB
   - `tally_votes(votes: List[Vote]) -> str`: Determine banishment target
   - `execute_banishment(session: Session, target_id: str)`: Update agent status
 
-#### 6.3 Design Voting Prompt
+#### 6.3 Design Voting Prompt - DONE
 - **File**: `src/llm/prompts.py` (extend)
 - **Components**:
   - Current game state

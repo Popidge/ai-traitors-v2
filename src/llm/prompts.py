@@ -1,7 +1,7 @@
 """Prompt templates and generation."""
 
 from typing import Dict, Any, List, Optional
-from src.models.agent import Persona
+from src.models.agent import Persona, Agent
 from src.models.memory import SemanticMemory, EpisodicMemory
 
 
@@ -520,6 +520,77 @@ OUTPUT FORMAT (JSON):
 {{
   "target_name": "Name of the agent to murder",
   "reasoning": "Brief explanation of why this target was chosen"
+}}
+
+Return ONLY valid JSON, no other text."""
+    return prompt
+
+
+def build_voting_prompt(
+    agent: Agent,
+    game_state: Dict[str, Any],
+    memory_manager: Optional[Any] = None
+) -> str:
+    """Build prompt for voting phase.
+
+    Args:
+        agent: Agent who is voting
+        game_state: Current game state
+        memory_manager: Memory manager for accessing agent memories
+
+    Returns:
+        System prompt for voting
+    """
+    # Format memories
+    if memory_manager:
+        memories = memory_manager.format_stm_for_prompt(agent, limit=10)
+    else:
+        memories = "No recent memories."
+
+    # Get alive agents list
+    alive_agents = game_state.get('alive_agents', [])
+    
+    prompt = f"""You are {agent.persona.name}, a {agent.persona.demographics.age}-year-old {agent.persona.demographics.occupation}. {agent.persona.demographics.background}
+
+Your personality traits:
+- Openness: {agent.persona.personality_traits.openness:.1f}
+- Conscientiousness: {agent.persona.personality_traits.conscientiousness:.1f}
+- Extraversion: {agent.persona.personality_traits.extraversion:.1f}
+- Agreeableness: {agent.persona.personality_traits.agreeableness:.1f}
+- Neuroticism: {agent.persona.personality_traits.neuroticism:.1f}
+
+Communication style: {agent.persona.communication_style.tone}
+Tendencies: {', '.join(agent.persona.communication_style.tendencies) if agent.persona.communication_style.tendencies else 'None specified'}
+Speech patterns: {', '.join(agent.persona.communication_style.speech_patterns) if agent.persona.communication_style.speech_patterns else 'None specified'}
+
+CURRENT GAME STATE:
+Day: {game_state.get('day', 1)}
+Phase: {game_state.get('phase', 'vote')}
+Alive players: {', '.join(alive_agents)}
+
+YOUR ROLE: {agent.persona.role.value}
+
+YOUR MEMORIES:
+{memories}
+
+VOTING INSTRUCTIONS:
+It is time to vote to banish one player. You must decide who to vote for based on:
+1. Your recent memories and conversations
+2. Who has been acting suspiciously
+3. Who you trust or distrust
+4. Your role (traitors should protect each other, faithful should try to find traitors)
+
+IMPORTANT:
+- You cannot vote for yourself
+- You must vote for one of the alive players listed above
+- Consider your personality traits - how would YOU make this decision?
+- If you're a traitor, try to avoid suspicion while possibly voting for a faithful player
+- If you're faithful, vote for who you most suspect is a traitor
+
+OUTPUT FORMAT (JSON):
+{{
+  "target_name": "Name of the agent you vote to banish",
+  "reasoning": "Brief explanation of why you chose this agent (1-2 sentences)"
 }}
 
 Return ONLY valid JSON, no other text."""

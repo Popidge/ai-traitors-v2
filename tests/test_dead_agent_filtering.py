@@ -2,7 +2,7 @@
 
 import pytest
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from src.models.agent import Agent, Persona, Demographics, PersonalityTraits, CommunicationStyle, Role
 from src.models.conversation import Conversation, ConversationType
 from src.conversation.orchestrator import ConversationOrchestrator
@@ -30,6 +30,24 @@ def orchestrator(mock_llm_client, memory_manager):
         llm_client=mock_llm_client,
         memory_manager=memory_manager
     )
+
+
+@pytest.fixture
+def mock_memory_managers():
+    """Mock episodic and semantic memory managers."""
+    with patch('src.agents.episodic_memory_manager.EpisodicMemoryManager') as MockEpisodic:
+        with patch('src.agents.semantic_memory_manager.SemanticMemoryManager') as MockSemantic:
+            mock_episodic = MockEpisodic.return_value
+            mock_episodic.retrieve_relevant = AsyncMock(return_value=[])
+            mock_episodic.close = MagicMock()
+            
+            mock_semantic = MockSemantic.return_value
+            mock_semantic.load_semantic_memory = MagicMock(return_value=None)
+            
+            yield {
+                'episodic': mock_episodic,
+                'semantic': mock_semantic
+            }
 
 
 @pytest.fixture
@@ -90,7 +108,7 @@ def breakfast_conversation():
 
 
 @pytest.mark.asyncio
-async def test_dead_agents_dont_speak_in_round_robin(orchestrator, sample_agents, round_table_conversation, mock_llm_client):
+async def test_dead_agents_dont_speak_in_round_robin(orchestrator, sample_agents, round_table_conversation, mock_llm_client, mock_memory_managers):
     """Test that dead agents don't speak in round-robin conversations."""
     # Kill some agents
     sample_agents[0].is_alive = False
@@ -118,7 +136,7 @@ async def test_dead_agents_dont_speak_in_round_robin(orchestrator, sample_agents
 
 
 @pytest.mark.asyncio
-async def test_dead_agents_dont_speak_in_tower(orchestrator, sample_agents, tower_conversation, mock_llm_client):
+async def test_dead_agents_dont_speak_in_tower(orchestrator, sample_agents, tower_conversation, mock_llm_client, mock_memory_managers):
     """Test that dead traitors don't speak in Tower conversations."""
     # Kill one traitor
     sample_agents[0].is_alive = False
@@ -140,7 +158,7 @@ async def test_dead_agents_dont_speak_in_tower(orchestrator, sample_agents, towe
 
 
 @pytest.mark.asyncio
-async def test_dead_agents_dont_speak_in_breakfast(orchestrator, sample_agents, breakfast_conversation, mock_llm_client):
+async def test_dead_agents_dont_speak_in_breakfast(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, mock_memory_managers):
     """Test that dead agents don't speak in Breakfast conversations."""
     # Kill some agents
     sample_agents[0].is_alive = False
@@ -229,7 +247,7 @@ async def test_all_dead_agents_in_breakfast(orchestrator, sample_agents, breakfa
 
 
 @pytest.mark.asyncio
-async def test_dead_agents_in_one_on_one(orchestrator, sample_agents, mock_llm_client):
+async def test_dead_agents_in_one_on_one(orchestrator, sample_agents, mock_llm_client, mock_memory_managers):
     """Test 1-on-1 conversation with dead agent."""
     conversation = Conversation(
         conversation_id="1on1_conv_1",
@@ -261,7 +279,7 @@ async def test_dead_agents_in_one_on_one(orchestrator, sample_agents, mock_llm_c
 
 
 @pytest.mark.asyncio
-async def test_dead_agents_multiple_conversations(orchestrator, sample_agents, mock_llm_client):
+async def test_dead_agents_multiple_conversations(orchestrator, sample_agents, mock_llm_client, mock_memory_managers):
     """Test dead agent filtering across multiple conversation types."""
     # Kill some agents
     sample_agents[0].is_alive = False

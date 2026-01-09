@@ -2,7 +2,7 @@
 
 import pytest
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from src.models.agent import Agent, Persona, Demographics, PersonalityTraits, CommunicationStyle, Role
 from src.models.conversation import Conversation, ConversationType
 from src.conversation.orchestrator import ConversationOrchestrator
@@ -30,6 +30,24 @@ def orchestrator(mock_llm_client, memory_manager):
         llm_client=mock_llm_client,
         memory_manager=memory_manager
     )
+
+
+@pytest.fixture
+def mock_memory_managers():
+    """Mock episodic and semantic memory managers."""
+    with patch('src.agents.episodic_memory_manager.EpisodicMemoryManager') as MockEpisodic:
+        with patch('src.agents.semantic_memory_manager.SemanticMemoryManager') as MockSemantic:
+            mock_episodic = MockEpisodic.return_value
+            mock_episodic.retrieve_relevant = AsyncMock(return_value=[])
+            mock_episodic.close = MagicMock()
+            
+            mock_semantic = MockSemantic.return_value
+            mock_semantic.load_semantic_memory = MagicMock(return_value=None)
+            
+            yield {
+                'episodic': mock_episodic,
+                'semantic': mock_semantic
+            }
 
 
 @pytest.fixture
@@ -87,7 +105,7 @@ def breakfast_conversation():
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_with_multiple_agents(orchestrator, sample_agents, breakfast_conversation, mock_llm_client):
+async def test_breakfast_conversation_with_multiple_agents(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, mock_memory_managers):
     """Test Breakfast conversation with multiple agents."""
     mock_llm_client.generate_with_context.side_effect = [
         "Oh no, this is terrible!",
@@ -120,7 +138,7 @@ async def test_breakfast_conversation_with_multiple_agents(orchestrator, sample_
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_filters_dead_agents(orchestrator, sample_agents, breakfast_conversation, mock_llm_client):
+async def test_breakfast_conversation_filters_dead_agents(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, mock_memory_managers):
     """Test that Breakfast conversation filters out dead agents."""
     # Kill one agent
     sample_agents[0].is_alive = False
@@ -148,7 +166,7 @@ async def test_breakfast_conversation_filters_dead_agents(orchestrator, sample_a
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_includes_victim_info(orchestrator, sample_agents, breakfast_conversation, mock_llm_client):
+async def test_breakfast_conversation_includes_victim_info(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, mock_memory_managers):
     """Test that Breakfast conversation includes victim information."""
     mock_llm_client.generate_with_context.return_value = "I'm shocked"
 
@@ -169,7 +187,7 @@ async def test_breakfast_conversation_includes_victim_info(orchestrator, sample_
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_updates_all_stm(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, memory_manager):
+async def test_breakfast_conversation_updates_all_stm(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, memory_manager, mock_memory_managers):
     """Test that all alive agents' STM is updated."""
     mock_llm_client.generate_with_context.return_value = "My reaction"
 
@@ -191,7 +209,7 @@ async def test_breakfast_conversation_updates_all_stm(orchestrator, sample_agent
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_sequential_reactions(orchestrator, sample_agents, breakfast_conversation, mock_llm_client):
+async def test_breakfast_conversation_sequential_reactions(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, mock_memory_managers):
     """Test that Breakfast conversation has sequential reactions (not round-robin)."""
     mock_llm_client.generate_with_context.side_effect = [
         "First reaction",
@@ -240,7 +258,7 @@ async def test_breakfast_conversation_with_all_dead_agents(orchestrator, sample_
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_passes_location(orchestrator, sample_agents, breakfast_conversation, mock_llm_client):
+async def test_breakfast_conversation_passes_location(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, mock_memory_managers):
     """Test that Breakfast conversation passes location to LLM."""
     mock_llm_client.generate_with_context.return_value = "Test response"
 
@@ -258,7 +276,7 @@ async def test_breakfast_conversation_passes_location(orchestrator, sample_agent
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_updates_game_state(orchestrator, sample_agents, breakfast_conversation, mock_llm_client):
+async def test_breakfast_conversation_updates_game_state(orchestrator, sample_agents, breakfast_conversation, mock_llm_client, mock_memory_managers):
     """Test that Breakfast conversation updates game state with victim info."""
     game_state = {"day": 2, "phase": "breakfast", "alive_players": []}
     mock_llm_client.generate_with_context.return_value = "Test response"

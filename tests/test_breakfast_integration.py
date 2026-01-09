@@ -2,7 +2,7 @@
 
 import pytest
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 from src.models.agent import Agent, Persona, Demographics, PersonalityTraits, CommunicationStyle, Role
 from src.models.conversation import Conversation, ConversationType
 from src.conversation.orchestrator import ConversationOrchestrator
@@ -30,6 +30,24 @@ def orchestrator(mock_llm_client, memory_manager):
         llm_client=mock_llm_client,
         memory_manager=memory_manager
     )
+
+
+@pytest.fixture
+def mock_memory_managers():
+    """Mock episodic and semantic memory managers."""
+    with patch('src.agents.episodic_memory_manager.EpisodicMemoryManager') as MockEpisodic:
+        with patch('src.agents.semantic_memory_manager.SemanticMemoryManager') as MockSemantic:
+            mock_episodic = MockEpisodic.return_value
+            mock_episodic.retrieve_relevant = AsyncMock(return_value=[])
+            mock_episodic.close = MagicMock()
+            
+            mock_semantic = MockSemantic.return_value
+            mock_semantic.load_semantic_memory = MagicMock(return_value=None)
+            
+            yield {
+                'episodic': mock_episodic,
+                'semantic': mock_semantic
+            }
 
 
 @pytest.fixture
@@ -68,7 +86,7 @@ def sample_session():
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_end_to_end(orchestrator, sample_session):
+async def test_breakfast_conversation_end_to_end(orchestrator, sample_session, mock_memory_managers):
     """Test complete Breakfast conversation flow."""
     # Create Breakfast conversation
     breakfast_conv = Conversation(
@@ -125,7 +143,7 @@ async def test_breakfast_conversation_end_to_end(orchestrator, sample_session):
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_with_dead_victim(orchestrator, sample_session):
+async def test_breakfast_conversation_with_dead_victim(orchestrator, sample_session, mock_memory_managers):
     """Test Breakfast conversation when victim is among agents."""
     # Kill agent0 (the victim)
     sample_session[0].is_alive = False
@@ -169,7 +187,7 @@ async def test_breakfast_conversation_with_dead_victim(orchestrator, sample_sess
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_updates_all_stm(orchestrator, sample_session):
+async def test_breakfast_conversation_updates_all_stm(orchestrator, sample_session, mock_memory_managers):
     """Test that all alive agents' STM is updated after Breakfast."""
     breakfast_conv = Conversation(
         conversation_id="breakfast_conv_3",
@@ -205,7 +223,7 @@ async def test_breakfast_conversation_updates_all_stm(orchestrator, sample_sessi
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_sequential_order(orchestrator, sample_session):
+async def test_breakfast_conversation_sequential_order(orchestrator, sample_session, mock_memory_managers):
     """Test that Breakfast conversation maintains sequential order."""
     breakfast_conv = Conversation(
         conversation_id="breakfast_conv_4",
@@ -249,7 +267,7 @@ async def test_breakfast_conversation_sequential_order(orchestrator, sample_sess
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_with_multiple_dead_agents(orchestrator, sample_session):
+async def test_breakfast_conversation_with_multiple_dead_agents(orchestrator, sample_session, mock_memory_managers):
     """Test Breakfast conversation with multiple dead agents."""
     # Kill some agents
     sample_session[0].is_alive = False
@@ -296,7 +314,7 @@ async def test_breakfast_conversation_with_multiple_dead_agents(orchestrator, sa
 
 
 @pytest.mark.asyncio
-async def test_breakfast_conversation_victim_info_in_prompts(orchestrator, sample_session):
+async def test_breakfast_conversation_victim_info_in_prompts(orchestrator, sample_session, mock_memory_managers):
     """Test that victim information is included in prompts."""
     breakfast_conv = Conversation(
         conversation_id="breakfast_conv_6",

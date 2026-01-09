@@ -18,6 +18,7 @@ from src.storage.json_store import JSONStore
 from src.agents.persona_manager import PersonaManager
 from src.agents.memory_manager import MemoryManager
 from src.conversation.orchestrator import ConversationOrchestrator
+from src.conversation.voting_system import VotingSystem
 from src.config import config
 
 router = APIRouter()
@@ -25,6 +26,10 @@ store = JSONStore()
 persona_manager = PersonaManager(store)
 memory_manager = MemoryManager(store)
 orchestrator = ConversationOrchestrator(store=store, memory_manager=memory_manager)
+voting_system = VotingSystem(
+    memory_manager=memory_manager,
+    json_store=store
+)
 templates = Jinja2Templates(directory=config.TEMPLATES_DIR)
 
 
@@ -693,6 +698,115 @@ async def clear_agent_memory(agent_id: str):
     store.save_agent(agent_id, agent_data)
 
     return {"status": "success", "message": "Memory cleared"}
+
+
+# ===== Voting API =====
+
+@router.post("/api/sessions/{session_id}/vote")
+async def start_voting(session_id: str, max_tokens: int = Form(512), temperature: float = Form(0.7)):
+    """Start voting phase for a session.
+    
+    Args:
+        session_id: Session ID
+        max_tokens: Maximum tokens for LLM responses
+        temperature: Sampling temperature
+        
+    Returns:
+        Voting results with banishment
+    """
+    logger.info(f"Starting voting for session {session_id}")
+    
+    # Load session
+    session = store.load_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    # Load agents
+    agents = []
+    for agent_id in session.get("agents", []):
+        agent_data = store.load_agent(agent_id)
+        if agent_data:
+            agents.append(Agent(**agent_data))
+    
+    if not agents:
+        raise HTTPException(status_code=400, detail="No agents in session")
+    
+    # Filter for alive agents
+    alive_agents = [a for a in agents if a.is_alive]
+    if len(alive_agents) < 2:
+        raise HTTPException(status_code=400, detail="At least 2 alive agents required for voting")
+    
+    # Get game state
+    game_state = session.get("game_state", {})
+    day = game_state.get("day", 1)
+    
+    # Collect private ballots
+    votes = await voting_system.collect_private_ballots(
+        agents=agents,
+        day=day,
+        game_state=game_state,
+        max_tokens=max_tokens,
+        temperature=temperature
+    )
+    
+    if not votes:
+        raise HTTPException(status_code=500, detail="Failed to collect votes")
+    
+    # Reveal votes
+    vote_reveals = voting_system.reveal_votes(votes, agents)
+    
+    # Tally votes
+    banished_id = voting_system.tally_votes(votes)
+    
+    # Execute banishment
+    banishment_result = None
+    if banished_id:
+        banishment_result = voting_system.execute_banishment(
+            target_id=banished_id,
+            agents=agents,
+            session_id=session_id
+        )
+        
+        # Save updated agents
+        for agent in agents:
+            persona_manager.save_agent(agent)
+    
+    # Get vote summary
+    summary = voting_system.get_vote_summary(votes, agents)
+    
+    logger.info(f"Voting complete for session {session_id}: {len(votes)} votes cast")
+    
+    return JSONResponse(content={
+        "votes": [vote.model_dump() for vote in votes],
+        "vote_reveals": vote_reveals,
+        "banishment": banishment_result,
+        "summary": summary
+    })
+
+
+@router.get("/api/sessions/{session_id}/votes")
+async def get_session_votes(session_id: str):
+    """Get all votes for a session.
+    
+    Args:
+        session_id: Session ID
+        
+    Returns:
+        List of votes grouped by day
+    """
+    session = store.load_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    # Get current day
+    day = session.get("game_state", {}).get("day", 1)
+    
+    # Get votes from SQLite
+    from src.storage.sqlite_store import SQLiteStore
+    sqlite_store = SQLiteStore()
+    votes = sqlite_store.get_votes_by_day(day)
+    
+    return {"day": day, "votes": votes}
 
 
 # ===== Health Check =====

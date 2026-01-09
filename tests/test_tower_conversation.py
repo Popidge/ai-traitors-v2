@@ -33,6 +33,24 @@ def orchestrator(mock_llm_client, memory_manager):
 
 
 @pytest.fixture
+def mock_memory_managers():
+    """Mock episodic and semantic memory managers."""
+    with patch('src.agents.episodic_memory_manager.EpisodicMemoryManager') as MockEpisodic:
+        with patch('src.agents.semantic_memory_manager.SemanticMemoryManager') as MockSemantic:
+            mock_episodic = MockEpisodic.return_value
+            mock_episodic.retrieve_relevant = AsyncMock(return_value=[])
+            mock_episodic.close = MagicMock()
+            
+            mock_semantic = MockSemantic.return_value
+            mock_semantic.load_semantic_memory = MagicMock(return_value=None)
+            
+            yield {
+                'episodic': mock_episodic,
+                'semantic': mock_semantic
+            }
+
+
+@pytest.fixture
 def traitor_agents():
     """Create sample traitor agents."""
     traitor1 = Agent(
@@ -92,7 +110,7 @@ def tower_conversation():
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_with_two_traitors(orchestrator, traitor_agents, tower_conversation, mock_llm_client):
+async def test_tower_conversation_with_two_traitors(orchestrator, traitor_agents, tower_conversation, mock_llm_client, mock_memory_managers):
     """Test Tower conversation with 2 traitors."""
     messages = []
     mock_llm_client.generate_with_context.side_effect = [
@@ -131,7 +149,7 @@ async def test_tower_conversation_with_two_traitors(orchestrator, traitor_agents
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_filters_faithful_agents(orchestrator, traitor_agents, faithful_agent, tower_conversation, mock_llm_client):
+async def test_tower_conversation_filters_faithful_agents(orchestrator, traitor_agents, faithful_agent, tower_conversation, mock_llm_client, mock_memory_managers):
     """Test that Tower conversation filters out faithful agents."""
     all_agents = traitor_agents + [faithful_agent]
     mock_llm_client.generate_with_context.return_value = "Test response"
@@ -152,7 +170,7 @@ async def test_tower_conversation_filters_faithful_agents(orchestrator, traitor_
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_filters_dead_traitors(orchestrator, traitor_agents, tower_conversation, mock_llm_client):
+async def test_tower_conversation_filters_dead_traitors(orchestrator, traitor_agents, tower_conversation, mock_llm_client, mock_memory_managers):
     """Test that Tower conversation filters out dead traitors."""
     # Kill one traitor
     traitor_agents[0].is_alive = False
@@ -171,7 +189,7 @@ async def test_tower_conversation_filters_dead_traitors(orchestrator, traitor_ag
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_with_three_traitors(orchestrator, traitor_agents, tower_conversation, mock_llm_client):
+async def test_tower_conversation_with_three_traitors(orchestrator, traitor_agents, tower_conversation, mock_llm_client, mock_memory_managers):
     """Test Tower conversation with 3 traitors."""
     traitor3 = Agent(
         persona=Persona(
@@ -217,7 +235,7 @@ async def test_tower_conversation_with_three_traitors(orchestrator, traitor_agen
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_updates_only_traitor_stm(orchestrator, traitor_agents, faithful_agent, tower_conversation, mock_llm_client, memory_manager):
+async def test_tower_conversation_updates_only_traitor_stm(orchestrator, traitor_agents, faithful_agent, tower_conversation, mock_llm_client, memory_manager, mock_memory_managers):
     """Test that only traitors' STM is updated."""
     all_agents = traitor_agents + [faithful_agent]
     mock_llm_client.generate_with_context.return_value = "Test response"
@@ -240,7 +258,7 @@ async def test_tower_conversation_updates_only_traitor_stm(orchestrator, traitor
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_with_custom_rounds(orchestrator, traitor_agents, tower_conversation, mock_llm_client):
+async def test_tower_conversation_with_custom_rounds(orchestrator, traitor_agents, tower_conversation, mock_llm_client, mock_memory_managers):
     """Test Tower conversation with custom number of rounds."""
     mock_llm_client.generate_with_context.side_effect = [
         "Round 1",
@@ -272,7 +290,7 @@ async def test_tower_conversation_with_custom_rounds(orchestrator, traitor_agent
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_passes_location_and_participants(orchestrator, traitor_agents, tower_conversation, mock_llm_client):
+async def test_tower_conversation_passes_location_and_participants(orchestrator, traitor_agents, tower_conversation, mock_llm_client, mock_memory_managers):
     """Test that Tower conversation passes location and participants to LLM."""
     mock_llm_client.generate_with_context.return_value = "Test response"
 

@@ -33,6 +33,24 @@ def orchestrator(mock_llm_client, memory_manager):
 
 
 @pytest.fixture
+def mock_memory_managers():
+    """Mock episodic and semantic memory managers."""
+    with patch('src.agents.episodic_memory_manager.EpisodicMemoryManager') as MockEpisodic:
+        with patch('src.agents.semantic_memory_manager.SemanticMemoryManager') as MockSemantic:
+            mock_episodic = MockEpisodic.return_value
+            mock_episodic.retrieve_relevant = AsyncMock(return_value=[])
+            mock_episodic.close = MagicMock()
+            
+            mock_semantic = MockSemantic.return_value
+            mock_semantic.load_semantic_memory = MagicMock(return_value=None)
+            
+            yield {
+                'episodic': mock_episodic,
+                'semantic': mock_semantic
+            }
+
+
+@pytest.fixture
 def sample_session():
     """Create a sample session with traitors and faithful agents."""
     # Create traitors
@@ -91,7 +109,7 @@ def sample_session():
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_end_to_end(orchestrator, sample_session):
+async def test_tower_conversation_end_to_end(orchestrator, sample_session, mock_memory_managers):
     """Test complete Tower conversation flow."""
     # Create Tower conversation
     tower_conv = Conversation(
@@ -144,7 +162,7 @@ async def test_tower_conversation_end_to_end(orchestrator, sample_session):
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_with_dead_faithful_agent(orchestrator, sample_session):
+async def test_tower_conversation_with_dead_faithful_agent(orchestrator, sample_session, mock_memory_managers):
     """Test Tower conversation when a faithful agent is already dead."""
     # Kill one faithful agent
     sample_session[2].is_alive = False
@@ -186,7 +204,7 @@ async def test_tower_conversation_with_dead_faithful_agent(orchestrator, sample_
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_only_updates_traitor_stm(orchestrator, sample_session):
+async def test_tower_conversation_only_updates_traitor_stm(orchestrator, sample_session, mock_memory_managers):
     """Test that only traitors' STM is updated after Tower conversation."""
     tower_conv = Conversation(
         conversation_id="tower_conv_3",
@@ -227,7 +245,7 @@ async def test_tower_conversation_only_updates_traitor_stm(orchestrator, sample_
 
 
 @pytest.mark.asyncio
-async def test_tower_conversation_with_multiple_rounds(orchestrator, sample_session):
+async def test_tower_conversation_with_multiple_rounds(orchestrator, sample_session, mock_memory_managers):
     """Test Tower conversation with multiple discussion rounds."""
     tower_conv = Conversation(
         conversation_id="tower_conv_4",

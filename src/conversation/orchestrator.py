@@ -91,8 +91,16 @@ class ConversationOrchestrator:
         Returns:
             Agent's response
         """
-        # Build system prompt
-        memories = self.memory_manager.format_stm_for_prompt(agent, limit=5)
+        # Build system prompt with contextual memories
+        query = f"Respond to conversation in {location or 'current location'}"
+        memories = await self.memory_manager.retrieve_contextual_memories(
+            agent=agent,
+            query=query,
+            location=location,
+            participants=participants,
+            day=game_state.get('day'),
+            top_k=5
+        )
         system_prompt = build_agent_prompt(
             agent.persona,
             memories,
@@ -198,7 +206,8 @@ class ConversationOrchestrator:
         rounds: int = 1,
         game_state: Optional[Dict[str, Any]] = None,
         max_tokens: int = 512,
-        temperature: float = 0.7
+        temperature: float = 0.7,
+        location: Optional[str] = "Private Conversation"
     ) -> AsyncGenerator[Dict[str, Any], None]:
         """Run a 1-on-1 conversation between two agents.
 
@@ -210,12 +219,14 @@ class ConversationOrchestrator:
             game_state: Current game state
             max_tokens: Maximum tokens per response
             temperature: Sampling temperature
+            location: Current location (default: "Private Conversation")
 
         Yields:
             Each message as it's generated
         """
         game_state = game_state or {}
         agents = [agent1, agent2]
+        participants = [agent1.persona.agent_id, agent2.persona.agent_id]
 
         for round_num in range(rounds):
             for agent in agents:
@@ -228,7 +239,9 @@ class ConversationOrchestrator:
                     conversation.messages,
                     game_state,
                     max_tokens,
-                    temperature
+                    temperature,
+                    location=location,
+                    participants=participants
                 )
 
                 # Create message
